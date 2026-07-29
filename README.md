@@ -1,189 +1,294 @@
-# H₂ RHF / STO-3G from scratch
+<h1 align="center">H₂ RHF/STO-3G from Scratch</h1>
 
-简体中文 | [English](README.en.md)
+<p align="center">
+  <strong>An inspectable, educational implementation of restricted
+  Hartree–Fock for the hydrogen molecule.</strong>
+</p>
 
-这是一个教学型、从零实现的 H₂ / STO-3G 限制性闭壳层
-Hartree–Fock（RHF）项目。项目包含一电子与双电子积分、Roothaan 方程和
-SCF 迭代的 Python 实现，并提供键长扫描、探索性 Jupyter Notebook、
-中文 LaTeX 报告，以及基于 Szabo 教材和 Gaussian 09 的验证资料。
+<p align="center">
+  <img alt="CI Python 3.9 and 3.14" src="https://img.shields.io/badge/CI%20Python-3.9%20%7C%203.14-3776AB?logo=python&logoColor=white" />
+  <img alt="NumPy and SciPy" src="https://img.shields.io/badge/Numerics-NumPy%20%2B%20SciPy-4D77CF" />
+  <img alt="pytest" src="https://img.shields.io/badge/Tests-pytest-0A9EDC?logo=pytest&logoColor=white" />
+  <img alt="XeLaTeX" src="https://img.shields.io/badge/Docs-XeLaTeX-008080?logo=latex&logoColor=white" />
+  <img alt="MIT License" src="https://img.shields.io/badge/License-MIT-2EA44F" />
+</p>
 
-当前实现专门面向两电子、两个基函数的 H₂ / STO-3G 算例，不是通用量子化学程序。
+<p align="center">
+  <strong>English</strong> · <a href="README-zh.md">简体中文</a>
+</p>
 
-## 项目内容
+<p align="center">
+  <a href="#why-this-project">Why this project</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#tests-and-development-checks">Tests</a> ·
+  <a href="#validation">Validation</a> ·
+  <a href="#building-the-report">Report</a>
+</p>
 
-- 计算重叠积分、动能积分、核吸引积分和双电子积分；
-- 构造重叠矩阵、核心 Hamiltonian、密度矩阵和 Fock 矩阵；
-- 迭代求解 Roothaan–Hall 方程；
-- 扫描不同 H–H 键长下的轨道能量和总能量；
-- 使用 Notebook 记录理论推导、绘图和探索性计算；
-- 使用中文 LaTeX 报告汇总理论、程序和验证结果；
-- 保存 Gaussian 09 输入、已有输出、参考数据和人工对比资料。
+This project exposes the small matrices and integral expressions behind a
+two-electron self-consistent-field calculation. It is intended for students,
+instructors, and readers who want to follow the algorithm from primitive
+Gaussian integrals to converged orbital energies.
 
-## 技术栈
+> [!IMPORTANT]
+> The implementation is specialized for the two-atom, two-basis-function
+> H₂/STO-3G problem. It is not a general-purpose quantum-chemistry package.
 
-- Python、NumPy、SciPy、Matplotlib
-- Jupyter Notebook
-- XeLaTeX、`ctex`、BibTeX
-- Gaussian 09（仅用于已有验证资料，不是运行 Python 代码的依赖）
+---
 
-Notebook 元数据记录了 Python 3.9.1/3.9.2，但项目目前没有声明或系统测试
-支持的 Python 版本范围。`requirements.txt` 仅列出直接依赖，未锁定版本。
+## Why this project
 
-## 目录结构
+| Project characteristic | What it provides |
+| --- | --- |
+| **Transparent numerics** | Small matrices and direct formulas that can be inspected step by step |
+| **Narrow, honest scope** | A focused two-electron RHF example without claiming general molecular support |
+| **Reproducible context** | Scripts, notebooks, a Chinese theory report, reference values, and Gaussian comparison material |
+| **Engineering guardrails** | Regression tests, static checks, CI configuration, UTF-8/LF rules, and explicit known failures |
 
-```text
-.
-├─ .gitignore
-├─ README.md
-├─ README.en.md
-├─ requirements.txt
-├─ main.py
-├─ integral_scf.py
-├─ integral_scf_class_based.py
-├─ scf_orbital_energies.py
-├─ scf_total_energy.py
-├─ notebooks/
-│  ├─ compare_reference_orbital_energies.ipynb
-│  ├─ electron_integral_hf_scf.ipynb
-│  └─ electron_integral_hf_scf_comparison.ipynb
-├─ docs/
-│  ├─ H2_RHF_STO-3G/
-│  │  ├─ main.tex
-│  │  ├─ ref.bib
-│  │  └─ figures/
-│  └─ references/
-│     └─ szabo_appendix_a_1s_primitive_gaussian_integrals.pdf
-├─ validation/
-│  ├─ h2_sto3g_orbital_energies.csv
-│  ├─ H2_OPT_STO_3G.gjf
-│  ├─ H2_OPT_STO_3G.log
-│  ├─ H2_OPT_STO_3G.fchk
-│  ├─ H2_ENE_STO_3G.gjf
-│  └─ 图片和人工对比记录
-└─ .vscode/
-   └─ settings.json
+## Implemented functionality
+
+- Normalized primitive Gaussian overlap, kinetic-energy,
+  nuclear-attraction, and two-electron integrals.
+- Contracted STO-3G overlap, core-Hamiltonian, and electron-repulsion tensors.
+- Symmetric orthogonalization, density and Fock matrix construction, and an
+  iterative Roothaan–Hall solver.
+- Orbital-energy and total-energy scans over H–H bond length.
+- Exploratory Jupyter notebooks, a Chinese LaTeX report, and committed
+  reference/validation material.
+- Automated regression, entry-point, notebook-structure, and document-asset
+  tests.
+
+## Calculation flow
+
+```mermaid
+flowchart LR
+    A["H₂ geometry<br/>STO-3G basis"] --> B["One- and two-electron integrals"]
+    B --> C["S, H_core, and TEI"]
+    C --> D["Build and transform the Fock matrix"]
+    D --> E["Solve the Roothaan–Hall equations"]
+    E --> F["Update density and G matrices"]
+    F --> G{"max |Δε| ≤ 10⁻⁶?"}
+    G -- "No" --> D
+    G -- "Yes" --> H["Converged SCF state"]
+    H --> I["Orbital energies"]
+    H --> J["Electronic energy + nuclear repulsion"]
+    J --> K["Optional total-energy scan"]
 ```
 
-主要文件职责：
+## Technology and project model
 
-| 路径 | 作用 |
-| --- | --- |
-| `integral_scf.py` | `main.py` 使用的核心积分与 SCF 实现 |
-| `main.py` | 在 2.0 和 1.4 a.u. 键长下运行两个最小示例 |
-| `integral_scf_class_based.py` | 输出详细中间矩阵的类式替代实现 |
-| `scf_orbital_energies.py` | 在参考键长网格上扫描并打印轨道能量 |
-| `scf_total_energy.py` | 扫描总能量并生成势能曲线 |
-| `notebooks/` | 推导、绘图和探索性计算快照 |
-| `docs/` | 中文报告、报告图片和教材参考资料 |
-| `validation/` | Gaussian 资料、参考 CSV、截图和人工对比记录 |
+- Python with NumPy and SciPy for the core calculation.
+- Matplotlib for the total-energy plot.
+- Jupyter for the exploratory notebooks.
+- XeLaTeX, `ctex`, and BibTeX for the Chinese report.
+- pytest and Ruff for development checks.
+- GitHub Actions for Python continuous integration.
 
-## 安装
+The repository is a collection of directly executable scripts, not an
+installable Python package. `requirements.txt` is the current pip dependency
+list; versions are not locked. Notebook metadata records Python 3.9.1/3.9.2,
+and CI is configured for Python 3.9 and 3.14. A broader supported-version range
+has not been established.
 
-在 Windows PowerShell 中可执行：
+Gaussian 09 is represented only by existing validation material. It is not
+required to run the Python implementation or its automated tests.
+
+---
+
+## Installation
+
+Run commands from the repository root.
+
+Windows PowerShell:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
-## 运行
+POSIX shell:
 
-### 最小示例
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+## Quick start
 
 ```powershell
 python .\main.py
 ```
 
-该命令调用 `integral_scf.py`，分别计算 H–H 键长为 2.0 和 1.4 a.u.
-时的轨道能量。
+`main.py` calls the core implementation at H–H bond lengths of `2.0` and
+`1.4 a.u.`. A current run prints:
 
-### 轨道能量扫描
+```text
+[[-0.46647552  0.        ]
+ [ 0.          0.42092598]]
+[[-0.57820294  0.        ]
+ [ 0.          0.67026677]]
+```
+
+The last displayed digits can vary slightly with the numerical environment.
+
+## Other workflows
+
+Orbital-energy scan:
 
 ```powershell
 python .\scf_orbital_energies.py
 ```
 
-脚本首先计算 `R = 1.3459 a.u.`，随后打印 16 个参考键长
-（0.6–100.0 a.u.）上的轨道能量。脚本目前没有命令行参数。
+The script first evaluates `R = 1.3459 a.u.` and then prints orbital energies
+for the 16 bond lengths in the committed reference grid.
 
-### 总能量扫描
+Total-energy scan and plot:
 
 ```powershell
 python .\scf_total_energy.py
 ```
 
-脚本计算 `R = 1.3459 a.u.` 处的总能量，并扫描一组键长生成势能曲线。
-`E_tot_dense_scan.pdf` 会写入运行命令的当前工作目录，随后调用 Matplotlib
-显示图窗；它不会自动写入报告的 `figures/` 目录。
+The script prints the total energy at `R = 1.3459 a.u.`, scans a denser grid,
+writes `E_tot_dense_scan.pdf` to the process working directory, and calls
+Matplotlib's interactive display. In a headless PowerShell session:
 
-### Notebook
+```powershell
+$env:MPLBACKEND = "Agg"
+python .\scf_total_energy.py
+```
+
+Open the notebooks with:
 
 ```powershell
 jupyter notebook .\notebooks
 ```
 
-Notebook 中的 `savefig(...)` 使用相对路径，因此重新运行后文件的落点取决于
-Jupyter 服务器和内核的当前工作目录。
+See the [notebook status and execution notes](notebooks/README.md) before using
+**Run All**.
 
-## 编译 LaTeX 报告
+---
 
-中文报告应使用 XeLaTeX。请从报告目录执行构建，以便正确解析 `ref.bib`
-和 `figures/` 的相对路径：
+## Tests and development checks
+
+Install the development dependencies:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+```
+
+Run the checks:
+
+```powershell
+python -m compileall -q integral_scf.py integral_scf_class_based.py main.py scf_orbital_energies.py scf_total_energy.py tests
+python -m ruff check .
+python -m pytest
+```
+
+The test suite intentionally contains one strict expected failure for
+`R = 100.0 a.u.`. This records a known numerical defect; it is not a passing
+validation result. The CI workflow performs the Python checks but does not
+execute every notebook or install a full TeX distribution.
+
+## Validation
+
+[`validation/`](validation/README.md) contains a 16-point orbital-energy CSV,
+Gaussian inputs, the available Gaussian 09 Rev. E.01 optimization output,
+formatted checkpoint data, screenshots, and manual comparison notes.
+
+Verified properties recorded by the tests and existing material include:
+
+- the integral matrices have the expected shapes and permutation symmetries;
+- the `R = 1.4` and `2.0 a.u.` orbital energies reproduce the current baseline;
+- the first 15 rows agree with the four-decimal reference values within
+  `5.5 × 10⁻⁵ Hartree`;
+- the Gaussian optimization log records an equilibrium distance of `0.7122 Å`
+  (about `1.3459 a.u.`) and an RHF/STO-3G total energy of
+  `−1.11750588516 Hartree`.
+
+At `R = 100.0 a.u.`, the current SCF result differs substantially from the
+reference values.
+
+## Building the report
+
+The report contains Chinese text and should be built with XeLaTeX. Run:
 
 ```powershell
 Set-Location .\docs\H2_RHF_STO-3G
 latexmk -xelatex main.tex
 ```
 
-如果环境没有 `latexmk`，可按项目当前的 BibTeX 写法执行：
+The command writes the generated, Git-ignored PDF to
+`docs/H2_RHF_STO-3G/main.pdf`. The current source builds to 16 pages in the
+tested TeX Live environment, with documented non-fatal warnings. See the
+[report build and reproducibility notes](docs/H2_RHF_STO-3G/README.md).
 
-```powershell
-xelatex main.tex
-bibtex main
-xelatex main.tex
-xelatex main.tex
+---
+
+## Repository layout
+
+```text
+.
+├─ .github/workflows/ci.yml       # Python CI
+├─ tests/                         # Regression and smoke tests
+├─ notebooks/                     # Exploratory computational notebooks
+├─ docs/
+│  ├─ H2_RHF_STO-3G/             # Chinese LaTeX report and figures
+│  └─ references/                 # Reference document retained for review
+├─ validation/                    # Reference CSV and Gaussian material
+├─ integral_scf.py                # Core integral and SCF implementation
+├─ main.py                        # Minimal two-geometry example
+├─ integral_scf_class_based.py    # Verbose class-based alternative
+├─ scf_orbital_energies.py       # Orbital-energy scan
+├─ scf_total_energy.py            # Total-energy scan and plotting
+├─ pyproject.toml                 # pytest and Ruff configuration
+├─ requirements.txt              # Runtime/notebook dependencies
+├─ requirements-dev.txt          # Development checks
+├─ CONTRIBUTING.md
+├─ LICENSE.txt
+├─ README.md
+└─ README-zh.md
 ```
 
-报告可以构建为 16 页 PDF，但当前仍有少量弃用提示和轻微的
-`Overfull \hbox` 警告。
+The root-level Python files remain in place because the entry points,
+same-directory imports, documentation, and historical scripts depend on their
+current locations. A `src/` migration should only be attempted together with a
+separate compatibility and import-side-effect refactor.
 
-## 验证资料
+---
 
-`validation/` 保存 Gaussian 09 Rev. E.01 的输入与已有输出、Szabo 参考轨道
-能量 CSV、截图和人工对比记录。现有优化日志正常结束，记录的平衡键长为
-0.7122 Å（约 1.3459 a.u.），RHF/STO-3G 总能量为
-−1.11750588516 Hartree。
+## Known limitations
 
-参考网格前 15 个键长的轨道能量与当前脚本结果误差不超过约
-`5.5 × 10⁻⁵ Hartree`。在 `R = 100.0 a.u.` 处，当前脚本结果与参考值明显
-不一致，该点应视为未解决的数值问题，而不是有效验证结果。
+- The SCF loop has no maximum iteration count, damping/DIIS, or density- and
+  total-energy-based convergence criteria.
+- At `R = 100.0 a.u.`, degeneracy, orbital occupation, and the current
+  convergence criterion produce an incorrect result.
+- `main.py`, `integral_scf_class_based.py`, `scf_orbital_energies.py`, and
+  `scf_total_energy.py` execute work at module import time. The total-energy
+  module also writes a plot.
+- Integral and SCF code is duplicated across several historical scripts. Some
+  class-based variants use module-global basis and coordinate arrays inside
+  two-electron integral evaluation.
+- The implementation is hard-coded around two hydrogen atoms, two contracted
+  basis functions, three primitives per contraction, and one occupied spatial
+  orbital.
+- The notebooks preserve incomplete cells, non-linear execution order, and
+  historical error output.
+- Code listings embedded in the report are historical copies and are not
+  synchronized automatically with the root-level Python files.
+- Dependencies are unpinned, and no distributable Python package or lock file
+  is provided.
 
-`H2_ENE_STO_3G.gjf` 没有对应的输出日志，二进制 `.chk` 文件也未包含在项目中，
-因此验证目录不是每次原始 Gaussian 运行的完整归档。
+## Contributing
 
-## 已知限制
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, checks, numerical-change
+requirements, and documentation rules.
 
-- `R = 100.0 a.u.` 处存在由简并、轨道占据和收敛判据共同暴露的数值问题；
-- `scf_total_energy.py`、`scf_orbital_energies.py`、
-  `integral_scf_class_based.py` 和 `main.py` 含有模块级执行代码，导入时可能
-  触发计算、打印、绘图或文件写入；
-- 多个 Python 文件重复实现积分和 SCF 流程，部分版本的双电子积分仍依赖
-  模块全局的基组和坐标变量；
-- SCF 循环尚未提供最大迭代数、阻尼/DIIS、密度或总能量收敛判据；
-- 三个 Notebook 是探索性快照，不保证能够通过“全部运行”从头无错执行，
-  其中保留了未完成代码和历史错误输出；
-- 报告中嵌入的大段代码不会自动与当前 Python 源文件同步；
-- 项目尚无自动化测试、持续集成和依赖锁定文件。
+---
 
-Notebook 的历史 traceback 和 Gaussian 日志保留了旧的本地路径、用户名、
-主机名和执行日期。公开发布仓库前，请先人工审查这些元数据。
+## License and publication review
 
-## 编码
-
-项目文本文件使用 UTF-8。中文 LaTeX 报告应优先使用 XeLaTeX 或 LuaLaTeX，
-不要使用 `pdflatex` 直接编译。
-
-## 许可证
-
-本项目目前尚未声明开源许可证。
+The repository contains an [MIT license](LICENSE.txt). That license does not
+override rights in third-party reference documents, screenshots, or
+proprietary-program output.

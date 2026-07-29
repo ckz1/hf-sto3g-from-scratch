@@ -50,6 +50,7 @@ dist/
 /1s_gf.pdf
 /1s_gfgf.pdf
 /1s_sto_3g.pdf
+/erf.pdf
 /erf_lim.pdf
 
 /notebooks/E_tot.pdf
@@ -59,6 +60,7 @@ dist/
 /notebooks/1s_gf.pdf
 /notebooks/1s_gfgf.pdf
 /notebooks/1s_sto_3g.pdf
+/notebooks/erf.pdf
 /notebooks/erf_lim.pdf
 
 # LaTeX build artifacts

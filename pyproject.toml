@@ -1,0 +1,16 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+xfail_strict = true
+timeout = 60
+markers = [
+    "reference: compare calculations with committed reference data",
+    "slow: run a longer numerical or plotting smoke test",
+]
+
+[tool.ruff]
+target-version = "py39"
+extend-exclude = ["notebooks", "docs", "validation"]
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
