@@ -1,0 +1,917 @@
+\documentclass[hyperref,UTF8]{article}
+%\usepackage[utf8]{inputenc}
+\usepackage{ctex}%支持汉语
+\usepackage{graphicx}%图片
+\graphicspath{{figures/}}%指定图片路径
+%https://www.latexstudio.net/archives/10738.html
+%http://www.ctex.org/OnlineDocuments
+\usepackage{subfigure}%图片排版
+%插入多图时用子图显示的宏包
+%\usepackage{bmpsize}
+%https://www.latexstudio.net/archives/10738.html
+%http://www.ctex.org/OnlineDocuments
+\usepackage[dvipsnames]{xcolor}  % 更全的色系
+\usepackage{listings}
+% https://www.jianshu.com/p/db92fa4487f9
+\lstset{
+    language = Python,
+    % backgroundcolor = \color{yellow!10},    % 背景色：淡黄
+    basicstyle = \small\ttfamily,           % 基本样式 + 小号字体
+    rulesepcolor= \color{gray},             % 代码块边框颜色
+    breaklines = true,                  % 代码过长则换行
+    numbers = left,                     % 行号在左侧显示
+    numberstyle = \small,               % 行号字体
+    keywordstyle = \color{blue},            % 关键字颜色
+    commentstyle =\color{green!100},        % 注释颜色
+    stringstyle = \color{red!100},          % 字符串颜色
+    frame = shadowbox,                  % 用（带影子效果）方框框住代码块
+    showspaces = false,                 % 不显示空格
+    columns = fixed,                    % 字间距固定
+    %escapeinside={<@}{@>}              % 特殊自定分隔符：<@可以自己加颜色@>
+    morekeywords = {as},                % 自加新的关键字（必须前后都是空格）
+    deletendkeywords = {compile}        % 删除内定关键字；删除错误标记的关键字用deletekeywords删！
+}
+\usepackage{geometry}
+\geometry{a4paper,left=3.18cm,right=3.18cm,top=2.54cm,bottom=2.54cm}
+\usepackage{amsmath}%数学字体
+\usepackage{amssymb}%数学符号
+\usepackage{enumerate}%数字编号
+
+
+\title{\heiti STO-3G基组下$\mathrm{H_2}$的限制性闭壳层的Hartree-Fock计算}
+\author{Zhang Chenkai}
+\date{2023-05-23}
+
+% 研究报告
+% 4000
+
+\begin{document}
+\maketitle
+
+% --------------------Abstract------------------------
+% \begin{abstract}
+%     电子激发态动力学过程广泛存在于光物理或光化学过程中。但传统的波恩-奥本海默动力学和常规的混合量子-经典动力学方法分别因为无法描述非绝热效应和计算量过大而难以对其进行处理。为此，我们通过梳理非绝热动力学的基本理论框架和最常使用的最少面跳跃方法的实现步骤，结合已有的理论进展，介绍了一种基于含时Kohn-Sham轨道和经典路径近似的非绝热动力学方法。我们还通过对$Be@C_{24}$体系的计算证明了该方法可在几乎不牺牲精度的情况下，大大减少所需的计算量。这意味着非绝热动力学可研究的对象和问题的范围将得到极大地拓展，对于电荷转移、表面化学等领域将产生极大促进作用。
+
+%     \hspace*{\fill} \
+%     % ~\\
+    
+%     \par\textbf{关键字: } 含时Kohn-Sham轨道, 最小面跳跃方法, 非绝热动力学， 激发态动力学
+%     %“\par在段首，表示另起一行，“\textbf{}”,花括号内的内容加粗显示
+% \end{abstract}
+
+% \tableofcontents
+
+% --------------------Introduction--------------------
+
+% 选题背景介绍
+\section{背景介绍}
+
+Hartree-Fock 近似, 也即分子轨道近似, 其核心是电子占据着轨道。是化学中简单又相当重要的一个图像。Hartree-Fock 之所以在量子化学中具有重
+要地位. 不仅在于Hartree-Fock 其本身十分重要, 更关键的是它是其他考虑了电子相关效应的更精确近似的起点。
+所谓的Hartree-Fock方法（或者叫做Hartree-Fock近似）是指 $N$
+ 电子体系的波函数可以通过 $N$个单电子的自旋轨道(Spin Orbital)构成的Slater行列式近似表达。HF近似告诉我们，对于一个 $N$
+ 电子的体系，如果我们观察其中任意一个电子，这个电子可以看作处于原子核以及另外 $N-1$
+ 个电子组成的一个势场之中，该电子有一个可以描述其自身状态的波函数，也就是单电子的自旋轨道。而由于费米子具有交换反对称性，因此我们通过Slater行列式将这 $N$
+ 个单电子波函数组合起来近似表示 $N$
+ 电子体系的真实的波函数，Slater行列式的数学形式确保了这样得到的 $N$
+ 电子体系的近似波函数一定满足费米子的交换反对称性。\cite{hf_lsm}
+ HF近似提供的物理图像即每个电子占据着某个特定的轨道（微观态）， $N$ 个电子就占据了 $N$ 个特定的自旋轨道。
+
+% Hartree-Fock 自洽场 (self-consistent-field, SCF) 计算
+
+% 限制性闭壳层H-F方程
+
+\section{物理模型与理论}
+
+\subsection{高斯型函数积分}
+
+由于Slater型函数在处理多中心积分时难度较大，而Gaussian型函数则相对简单，因此，大多数多原子分子的计算使用Gaussian型函数。在实际应用中，通常是将若干高斯函数线性组合来拟合Slater型函数，但这些计算的基础都是下面的四个积分。对于未归一化的$1s$原初高斯函数(primitive Gaussian function)
+\begin{equation}
+    \tilde{g}_{1s}(\mathbf{r}-\mathbf{R}_A) = e^{-\alpha|\mathbf{r}-\mathbf{R}_A|^2}
+\end{equation}
+有如下的四个多中心积分，这些积分都是可以得到解析解的。
+\begin{enumerate}
+    \item 双中心重叠积分
+    \begin{equation}
+        (A|B) = \int d\mathbf{r}_1 \tilde{g}_{1s}(\mathbf{r}_1 - \mathbf{R}_A)  \tilde{g}_{1s}(\mathbf{r}_1 - \mathbf{R}_B)
+    \end{equation}
+    \item 动能积分
+    \begin{equation}
+        (A|-\frac{1}{2}\nabla^2|B) = \int d\mathbf{r}_1 \tilde{g}_{1s}(\mathbf{r}_1 - \mathbf{R}_A)  (-\frac{1}{2}\nabla^2) \tilde{g}_{1s}(\mathbf{r}_1 - \mathbf{R}_B)
+    \end{equation}
+    \item 核吸引积分
+    \begin{equation}
+        (A|-Z_C/r_{1C}|B) = \int d\mathbf{r}_1 \tilde{g}_{1s}(\mathbf{r}_1 - \mathbf{R}_A) [-Z_C/|\mathbf{r}_1-\mathbf{R}_C|] \tilde{g}_{1s}(\mathbf{r}_1 - \mathbf{R}_B)
+    \end{equation}
+    \item 双电子积分
+    \begin{equation}
+        (AB|CD) = \int d\mathbf{r}_1 d\mathbf{r}_2 \tilde{g}_{1s}(\mathbf{r}_1 - \mathbf{R}_A) \tilde{g}_{1s}(\mathbf{r}_1 - \mathbf{R}_B) r_{12}^{-1} \tilde{g}_{1s}(\mathbf{r}_2 - \mathbf{R}_C) \tilde{g}_{1s}(\mathbf{r}_2 - \mathbf{R}_D)
+    \end{equation}
+\end{enumerate}
+
+\subsection{STO-3G基组}
+
+归一化的$1s $\ Slater型函数(中心落在$\mathbf{R}_A$)，如图\ref{fig:1s_sf}所示:
+\begin{equation}
+    \phi_{1s}^{SF}(\zeta,\mathbf{r-R}_A) = (\zeta^3/\pi)^{1/2} e^{-\zeta|\mathbf{r-R}_A|}
+\end{equation}
+
+归一化$1s $\ Gaussian型函数(中心落在$\mathbf{R_A}$)，如图\ref{fig:1s_gf}所示:
+\begin{equation}
+    \phi_{1s}^{GF}(\alpha,\mathbf{r-R}_A) = (2\alpha/\pi)^{3/4} e^{-\alpha|\mathbf{r-R}_A|^2}
+\end{equation}
+
+\begin{figure}[htbp]
+    \centering
+    \subfigure[归一化的$1s $\ Slater型函数]{\includegraphics[width=0.45\linewidth]{figures/1s_sf.pdf} \label{fig:1s_sf}}
+    \subfigure[归一化的$1s $\ Gaussian型函数]{\includegraphics[width=0.45\linewidth]{figures/1s_gf.pdf} \label{fig:1s_gf}}
+    \caption{两种基函数}
+    % \label{fig:}
+\end{figure}
+
+收缩高斯函数 (contracted Gaussian Functions, CGF)即将相同中心的不同轨道指数的Gaussian型函数按照一定的系数线性组合：
+\begin{equation}
+    \phi_\mu^{CGF}(\mathbf{r-R}_A) = \sum_{p=1}^L d_{p\mu}\phi_p^{GF}(\alpha_{p\mu},\mathbf{r-R}_A)
+\end{equation}
+
+对于H，STO-3G基组有：
+\begin{align*}\label{eq:cgf}
+    \phi_{1s}^{CGF}(\zeta=1.24,STO-3G) &= 0.444635\phi_{1s}^{GF}(0.168856) + 0.535328 \phi_{1s}^{GF}(0.623913) \\
+    &+ 0.154329 \phi_{1s}^{GF}(3.42525)
+\end{align*}
+
+
+\begin{figure}[htbp]
+    \centering
+    \subfigure[Gaussian型函数的性质]{\includegraphics[width=0.45\linewidth]{figures/1s_gfgf.pdf} \label{fig:1s_gfgf}}
+    \subfigure[H原子的STO-3G基组]{\includegraphics[width=0.45\linewidth]{figures/1s_sto_3g.pdf} \label{fig:1s_sto3g}}
+    \caption{利用Gaussian型函数拟合Slater型函数}
+    % \label{fig:}
+\end{figure}
+
+\subsection{自洽场SCF流程}
+
+
+狭义上的Hartree-Fock解指的是在Hartree-Fock极限下使用, 此时基组是完备的,用自洽场解来称呼在有限基组 (基组可能很小) 下的解。但一般会混合使用 Hartree-Fock 和自洽场 (SCF) 这两个术语, 如有需要, 才会特别指出是否在 Hartree-Fock 极限下。
+
+SCF 流程如下\cite{szabo2012modern}：
+\begin{enumerate}\label{flow:scf}
+    \item 确定一个分子 (一组核坐标\{$\mathbf{R}_A$\}, 原子序数 $Z_A$, 电子数 $N$) 和基组\{$\phi_A$\}.
+    \item 计算所需的分子积分,$S_{\mu \nu}, H_{\mu \nu}^{core}, (\mu \nu|\lambda \sigma)$
+    \begin{gather}
+    S_{\mu \nu} = \int d\mathbf{r}_1 \phi_\mu^*(1) \phi_v(1)  \\
+    H_{\mu \nu}^{core} = T_{\mu \nu} + V_{\mu \nu}^{nucl} \\
+    T_{\mu \nu} = \int d\mathbf{r}_1 \phi_\mu^*(1) [-\frac{1}{2}\nabla_1^2]\phi_\nu(1) \\
+    V_{\mu \nu}^{nucl} = \int d\mathbf{r}_1 \phi_\mu^*(1) [-\sum_A \frac{Z_A}{|\mathbf{r}_1-\mathbf{R}_A|}]\phi_\nu(1) \\
+    (\mu \nu|\lambda \sigma) = \int d\mathbf{r}_2 \phi_\mu^* (1) \phi_\nu(1) r_{12}^{-1} \phi_\lambda^*(2) \phi_\sigma(2)
+    \end{gather}
+    \item 对角化重叠矩阵$\mathbf{S}$, 用对称正交化(\ref{equ:sym_norm})或正则正交化(\ref{equ:na_norm})得到变换矩阵 $\mathbf{X}$.
+    \begin{gather}
+        \mathbf{X=S^{-1/2}=Us^{-1/2}U^\dagger} \label{equ:sym_norm}\\
+        \mathbf{X=Us^{-1/2}} \label{equ:na_norm}
+    \end{gather}
+    \item 猜测一个密度矩阵$\mathbf{P}$.
+    \begin{equation}
+        \mathbf{P = 0}
+    \end{equation}
+    \item 用密度矩阵 $\mathbf{P}$ 计算(\ref{equ:G_matrix})中的矩阵 $\mathbf{G}$ 和双电子积分$(\mu \nu|\lambda \sigma)$.
+    \begin{equation}
+        G_{\mu \nu} = \sum_{\lambda \sigma} P_{\lambda \sigma} [(\mu \nu|\sigma \lambda)-\frac{1}{2}(\mu \lambda|\sigma \nu)] \label{equ:G_matrix}
+    \end{equation}
+    \item $\mathbf{G}$ 加核 Hamiltonian 矩阵得到 Fock 矩阵 $\mathbf{F=H^{core}+G}$.
+    \begin{equation}
+        F_{\mu \nu} = H_{\mu \nu}^{core} + G_{\mu \nu} 
+    \end{equation}
+    \item 计算变换后的 Fock 矩阵 $\mathbf{F'=X^\dagger F X}$.
+    \item 对角化$\mathbf{F'}$得到 $\mathbf{C'}$,$\varepsilon$.
+    \begin{gather}
+        \mathbf{F'C'=C'\varepsilon} \\
+        \mathbf{C = XC'}
+    \end{gather}
+    \item 根据(\ref{equ:P_matrix})用 $\mathbf{C}$构建新密度矩阵 $\mathbf{P}$.
+    \begin{equation}
+        P_{\mu \nu} = 2\sum_a^{N/2} C_{\mu a} C_{\nu a}^* \label{equ:P_matrix}
+    \end{equation}
+    \item 确定该过程是否收敛, 即确定 (10) 中密度矩阵是否与前一个密度矩阵在某种判据
+下相同. 若未收敛, 回到 (5) 用新密度矩阵计算.
+    \item 若收敛, 则用得到的解表示出$\mathbf{C,P,F}$等, 即计算期望值和其他想求的量.
+    \item 计算期望值 (如能量、偶极矩等) 及其他有用的量 (如布居分析) 
+\end{enumerate}
+
+若将分子轨道的基函数展开代入总能表达式，就得到能量公式，在迭代的任一阶段都可以快速计算出该值：
+\begin{equation}\label{eq:E0}
+    E_0 = \frac{1}{2} \sum_\mu \sum_\nu P_{\nu \mu} (H_{\mu \nu}^{core} + F_{\mu \nu})
+\end{equation}
+
+$E_0$再加上核-核排斥势就得到总能$E_{tot}$:
+\begin{equation}\label{eq:E_tot}
+    E_{tot} = E_0 + \sum_A \sum_{B>A} \frac{Z_A Z_B}{R_{AB}}
+\end{equation}
+
+
+这是一个重要的量，因为预测的平衡构型会取$E_{tot}$最小时的构型。
+
+\section{程序求解}
+
+整个求解过程可分为三个部分，分别是积分计算，自洽场(SCF)迭代和结果分析。其中$1s$原初高斯函数的相关积分已有相关公式，可通过定义相应的函数来计算积分的值。在此基础之上，当核的坐标以及使用的基组确定后，重叠矩阵，核哈密顿矩阵以及双电子积分就能全部计算出来。因此，定义了一个类(class)来实现从核坐标、基组到重叠矩阵，核哈密顿矩阵以及双电子积分的计算。接下来的自洽场迭代过程可以按照\ref{flow:scf}划分为若干步骤，每一步也抽象为函数实现，并且将函数统一命名为“输入2输出”。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.7\linewidth]{figures/scf.pdf}
+    \caption{SCF流程}
+    \label{fig:scf}
+\end{figure}
+
+利用基组构造 Roothaan 方程进行计算，Roothaan 的表达式:
+\begin{equation}
+    \mathbf{F(C)C=SC\epsilon}
+\end{equation}
+其中$\mathbf{F}$对应于 Fock 算符在基组下的矩阵，在闭壳层体系 Fock 算符的表达式为：
+\begin{equation}
+    \hat{f}(\vec{r}_1) = \hat{h}(\vec{r}_1) + \sum_a^{N/2} \int d\vec{r}_2 \psi_a^*(\vec{r}_2) r_{12}^{-1} (2-\mathcal{J}_{12}) \psi_a(\vec{r}_2) 
+\end{equation}
+
+上式中 $N$ 为电子数（闭壳层体系的电子数一定是偶数），对 $a$ 求和表示对所有的占据的单电子
+自旋轨道求和，在实际程序中，由于我们考虑的都是体系的基态，因此我们需要对求出的单电子轨道按照能级进行排序，选择其中能量最低的$N$  个单电子自旋轨道作为占据轨道
+$\hat{h}$是单电子积分，其表达式为
+\begin{equation}
+\hat{h} = \hat{T} + \hat{V}_{nucl} = -\frac{1}{2}\nabla^2 - \sum_C \frac{Z_C}{|\vec{r}_1 - \vec{R}_C|}
+\end{equation}
+由于单电子积分的算符不依赖于电子波函数，所以单电子积分的矩阵元在整个迭代计算的过程中是不
+变的。定义核哈密顿矩阵为：
+\begin{equation}
+    \mathbf{H^{core}=T+V_{nucl}}
+\end{equation}
+由此可见$\mathbf{H^{core}}$ 就是算符$\hat{f}$对应的矩阵，$\mathbf{H^{core}}$ 在整个迭代计算的过程中是不变的。
+
+接下来我们考虑双电子积分部分，我们可以将 Fock 算符矩阵写作$F=H^{core}+G$，其中$\mathbf{G}$是双电子
+积分项的矩阵。
+% 
+至此我们已经可以计算出 Roothaan 方程中涉及的所有的矩阵，
+接下来我们通过迭代的方法求解 Roothaan 方程。通过变换可将 Roothaan 方程转化为一个求解矩阵本征值和本征矢量的问题，从而可以计算出本征值对应
+的对角矩阵$\varepsilon$和相应的正交归一的本征矢量组成的正交矩阵 $\mathbf{C'}$，进一步可以计算出矩阵$\mathbf{C}$，代入矩
+阵$\mathbf{F}$后再次计算得到新的 $\mathbf{C}$ 和 $\mathbf{\varepsilon}$，如果结果收敛则迭代计算结束，否则继续进行迭代，直到收敛为
+止。在这里我们选取的收敛条件是相邻两次迭代计算得到的 Hartree-Fock 基态单电子轨道能量之差的
+绝对值小于 $\delta = 10^{−6}$。
+
+
+\subsection{积分计算和自洽场迭代的函数实现}
+
+$1s$原初高斯函数的积分计算可以将积分公式直接转换为Python中函数：
+
+\begin{enumerate}
+    \item   \verb|overlap_integral(alpha , R_A , beta , R_B)|,
+    \item   \verb|kinetic_energy_integral (alpha, R_A, beta, R_B)|, 
+    \item   \verb|nuclear_attraction_integral (alpha , R_A , beta , R_B , Z_C, R_C)|,
+    \item   \verb|two_electron_integral (alpha, R_A, beta, R_B, gamma , R_C , delta, R_D)|。
+\end{enumerate}
+
+上述四个函数分别实现了计算重叠积分、动能积分、核排斥积分和双电子积分，其中核排斥积分和双电子积分的结果含有与error function相关的部分:
+\begin{equation}
+    F_0(\Delta \mathbf{R}) = \frac{1}{2} (\pi/\Delta \mathbf{R})^{1/2} erf(\Delta \mathbf{R}^{1/2})
+\end{equation}
+
+error function的计算通过调用\verb|scipy.special.erf|实现。由于在计算过程中$\Delta \mathbf{R}$可能等于零，我们必须考虑核排斥积分和双电子积分在$\Delta \mathbf{R} \to 0$的极限。error function以及$erf(x)/x$的图像如图(\ref{fig:erf})所示，由图可知$\Delta \mathbf{R} = 0$处极限存在。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.45\linewidth]{figures/erf_lim.pdf}
+    \caption{erf function和$erf(x)/x$的图像}
+    \label{fig:erf}
+\end{figure}
+
+
+考虑到实际计算中$\Delta R = |\mathbf{R}_a - \mathbf{R}_b| \ge 0$是非负数,将排斥积分和双电子积分函数中的$\Delta R$做如下替换，使其在$\Delta R=0$时仍能正常计算出积分值。具体实现使用了\verb|numpy|中的\verb|numpy.finfo(float).eps)|。
+\begin{equation}
+    \Delta \mathbf{R} \to \max \{eps,\Delta \mathbf{R} \}
+\end{equation}
+
+由于自洽场迭代过程中的每一步都可以看成是从输入到输出的操作，并且各个步骤之间相互关联，故而可将自洽场迭代过程中的步骤抽象为如下的五个函数:
+\begin{enumerate}
+    \item \verb|S2X(S)|
+    \item \verb|C2P(C)|
+    \item \verb|G_element(mu: int , nu: int , P, TEI)|
+    \item \verb|P2G(P, TEI)|
+    \item \verb|solve_equ(F_t)|
+\end{enumerate}
+
+它们分别实现了由重叠矩阵$\mathbf{S}$计算变换矩阵$\mathbf{X}$，从系数矩阵$\mathbf{C}$计算密度矩阵$\mathbf{P}$,根据密度矩阵$\mathbf{P}$和双电子积分计算矩阵$\mathbf{G}$的任一一个元素,根据密度矩阵$\mathbf{P}$和双电子积分计算矩阵$\mathbf{G}$以及对角化变换后的Fock矩阵$\mathbf{F'}$。   
+
+
+\subsection{矩阵计算的对象实现}
+
+在$1s$原初高斯函数积分的基础之上，利用STO-3G基组展开求解重叠矩阵，核哈密顿量矩阵以及双电子积分。为此，建立一个名为\verb|SCF_Matrix|,输入参数基组和核坐标后，即可调用\verb|cal_S|函数得到重叠矩阵，调用\verb|cal_T|得到动能矩阵，调用\verb|cal_V|得到核吸引势能矩阵，调用\verb|cal_tei|可得到计算所需的所有的双电子积分。计算过程中使用基组相关信息来自BSE\cite{doi:10.1021/acs.jcim.9b00725}，部分内容如下所示：
+
+
+\begin{lstlisting}
+!----------------------------------------------------------------------
+! Basis Set Exchange
+! Version v0.9.1
+! https://www.basissetexchange.org
+!----------------------------------------------------------------------
+!   Basis set: STO-3G
+! Description: STO-3G Minimal Basis (3 functions/AO)
+!        Role: orbital
+!     Version: 1  (Data from Gaussian09)
+!----------------------------------------------------------------------
+
+
+H     0
+S    3   1.00
+      0.3425250914D+01       0.1543289673D+00
+      0.6239137298D+00       0.5353281423D+00
+      0.1688554040D+00       0.4446345422D+00
+****
+\end{lstlisting}
+
+\section{结果分析}
+
+\subsection{迭代过程}
+
+选取轨道指数$\zeta=1.24$的$1s$的Slater型函数近似氢分子中每个氢原子的 $1s$ 轨道,为便于计算SCF相关的积分，使用STO-3G基组展开$1s$的Slater型函数，即用三个(轨道指数不同的)$1s$ 型的Gaussian型函数的线性组合近似$1s$ 的 Slater 型函数，得到的近似函数（即 CGF）的表达式为(\ref{eq:cgf})。以下的计算得到的所有矩阵都是
+以两个 CGF 为基组的(这两个 CGF 分别以氢分子中的两个原子为中心)遍历两个原子核中心得到的。在STO-3G基组下，选取氢分子中两个氢原子核
+的核间距$R = 1.4 \ a.u.$时，计算得到的重叠积分矩阵 $\mathbf{S}$，动能积分矩阵$\mathbf{T}$,核吸引势能积分矩阵$\mathbf{V_{nucl}}$以及核哈密顿量$\mathbf{H^{core}}$分别为：
+
+
+\begin{equation}
+    \mathbf{S} = 
+        \begin{bmatrix}
+            1.0 & 0.6593 \\
+            0.6593 & 1.0
+        \end{bmatrix}
+\end{equation}
+
+\begin{equation}
+    \mathbf{T} = 
+        \begin{bmatrix}
+            0.7600 & 0.2365 \\
+            0.2365 & 0.7600
+        \end{bmatrix}
+\end{equation}
+
+\begin{equation}
+    \mathbf{V^1} = 
+        \begin{bmatrix}
+            -1.2266 & -0.5974 \\
+            -0.5974 & -0.6538
+        \end{bmatrix}
+\end{equation}
+
+\begin{equation}
+    \mathbf{V^2} = 
+        \begin{bmatrix}
+            -0.6538 & -0.5974 \\
+            -0.5974 & -1.2266
+        \end{bmatrix}
+\end{equation}
+
+\begin{equation}
+    \mathbf{V_{nucl} =  V^1 + V^2 } = 
+        \begin{bmatrix}
+            -1.1204 & -0.9584 \\
+            -0.9584 & -1.1204
+        \end{bmatrix}
+\end{equation}
+
+\begin{equation}
+    \mathbf{H^{core} = T + V^1 + V^2 } = 
+        \begin{bmatrix}
+            -1.1204 & -0.9584 \\
+            -0.9584 & -1.1204
+        \end{bmatrix}
+\end{equation}
+
+双电子积分的取值只有4个，在STO-3G基组下，氢分子中两个氢原子核
+的核间距$R = 1.4 \ a.u.$时分别为：
+\begin{gather}
+    (\phi_1 \phi_1|\phi_1 \phi_1) = (\phi_2 \phi_2|\phi_2 \phi_2) = 0.7746 \ a.u.  \\
+    (\phi_1 \phi_1|\phi_2 \phi_2) = 0.5697 \ a.u. \\
+    (\phi_2 \phi_1|\phi_1 \phi_1) = (\phi_2 \phi_2|\phi_2 \phi_1) = 0.4441 \ a.u. \\
+    (\phi_2 \phi_1|\phi_2 \phi_1) = 0.2970 \ a.u.
+\end{gather}
+
+电子轨道能量为：
+\begin{equation}
+    \varepsilon_1 = -0.5782 \ a.u.,\quad \varepsilon_2 = +0.6703 \ a.u.
+\end{equation}
+
+系数矩阵为：
+\begin{equation}
+    \mathbf{C } = 
+        \begin{bmatrix}
+            0.548934 & -1.211463 \\
+            0.548934 & 1.211463
+        \end{bmatrix}
+\end{equation}
+
+基态的总电子能量为
+\begin{equation}
+    E_0 = 2h_{11} + J_{11} = -1.8310 \ a.u.
+\end{equation}
+
+包含核排斥的总能为
+\begin{equation}
+    E_{tot} = E_0 + 1/R = -1.1167 \ a.u.
+\end{equation}
+
+以上数据源自\cite{szabo2012modern,hf_lsm}。而通过Python脚本计算的结果如下所示，具体的计算输出见\ref{sec:code}。
+对比可知$\mathbf{S,T,H^{core}}$矩阵、双电子积分的计算结果以及迭代计算得到的能量等结果都与参考数据一致。本小节主要验证了SCF计算的初始条件和迭代过程，电子总能量和总能的对比将在下一小节详细论述。
+\begin{lstlisting}
+================ SCF with STO-3G =================
+S = 
+ [[1.00000134 0.65931916]
+ [0.65931916 1.00000134]]
+H^core =
+ [[-1.12041067 -0.95838123]
+ [-0.95838123 -1.12041067]]
+TEI =
+ [[[[0.77460791 0.44410896]
+   [0.44410896 0.5696775 ]]
+
+  [[0.44410896 0.2970295 ]
+   [0.2970295  0.44410896]]]
+
+
+ [[[0.44410896 0.2970295 ]
+   [0.2970295  0.44410896]]
+
+  [[0.5696775  0.44410896]
+   [0.44410896 0.77460791]]]]
+INTERATION 1 :
+
+E =
+ [[-1.2527971   0.        ]
+ [ 0.         -0.47560294]]
+
+C =
+ [[ 0.54893366 -1.21146338]
+ [ 0.54893366  1.21146338]]
+
+P =
+ [[0.60265633 0.60265633]
+ [0.60265633 0.60265633]]
+
+**************************************************
+
+......
+
+**************************************************
+INTERATION 3 :
+
+E =
+ [[-0.57820294  0.        ]
+ [ 0.          0.67026677]]
+
+C =
+ [[ 0.54893366 -1.21146338]
+ [ 0.54893366  1.21146338]]
+
+P =
+ [[0.60265633 0.60265633]
+ [0.60265633 0.60265633]]
+
+**************************************************
+============= CALCULATION CONVERGED ==============
+\end{lstlisting}
+
+\subsection{轨道能量与总能量}
+
+当氢原子的键长变化时，轨道能量、交换积分、库仑积分等量会随之变化，具体数值如表(\ref{fig:app_D})所示。
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.7\linewidth]{figures/appendix_D.png}
+    \caption{附录D--《Molecular Integrals For H2 As A Function Of Bond Length》\cite{szabo2012modern}}
+    \label{fig:app_D}
+\end{figure}
+
+对表(\ref{fig:app_D})所给的每一个键长进行SCF计算，得到轨道能量如下所示。对比可知，除了$R=100\ a.u.$以外的所有键长下，轨道能量都是一致的。为了更直观地展示计算结果与参考值的对比，将计算值和参考值绘制在图(\ref{fig:orb_ene})中。
+\begin{lstlisting}
+R        epsilon1                epsilon2
+0.6     -0.792681644222977      1.3326455338535108
+0.8     -0.7321449662368749     1.123286462426133
+1.0     -0.6757801342090807     0.9418101374832367
+1.2     -0.6244619574420278     0.7918474132048721
+1.4     -0.578202940085244      0.670266766083031
+1.6     -0.5368169649126898     0.571456484011949
+2.0     -0.4664755219628009     0.42092597802878867
+2.5     -0.39536219771457326    0.2889255852876198
+3.0     -0.33772517295581433    0.19810101613317252
+4.0     -0.2542329801229614     0.0916034674216629
+5.0     -0.20278467205871353    0.03865384880021077
+7.5     -0.14782499725887696    -0.011419744592859295
+10.0    -0.12934420659211773    -0.029234298220624566
+20.0    -0.10427904731384315    -0.05427904731383857
+100.0   0.2980238679409184      -0.45658196256860006
+\end{lstlisting}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.6\linewidth]{figures/orb_ene.pdf}
+    \caption{轨道能量(参考数据来自\cite{szabo2012modern})}
+    \label{fig:orb_ene}
+\end{figure}
+
+当SCF迭代过程收敛时，便可得到最终的不再变化的密度矩阵$\mathbf{P}$和Fock矩阵$\mathbf{F}$,结合SCF开始时计算的$\mathbf{H^{core}}$,利用公式(\ref{eq:E0},\ref{eq:E_tot})便可得到总能量。使用Python脚本计算总能量随键长的变化的曲线如图(\ref{fig:E_tot})所示。
+\begin{figure}
+    \centering
+    \includegraphics[width=0.6\linewidth]{figures/E_tot.pdf}
+    \caption{$\mathrm{H_2}$在STO-3G基组下使用RHF得到的势能曲线}
+    \label{fig:E_tot}
+\end{figure}
+
+图(\ref{fig:E_tot})中的极小值点对应结构即为氢分子的平衡构型。为了确定平衡构型，使用GAUSSIAN 09 对氢分子在STO-3G基组水平下利用Hartree-Fock方法做几何结构优化。
+GAUSSIAN是一个功能强大、应用广泛的量子化学计算软件。GAUSSIAN 09结构优化任务的输入文件H2\_OPT\_STO\_3G.gjf如下:
+
+\begin{lstlisting}
+%chk=H2_STO_3G.chk
+# opt=tight freq hf/sto-3g 
+
+HF with STO-3G
+
+0 1
+ H                  0.00000000    0.00000000    0.30000000
+ H                 -0.00000000    0.00000000   -0.30000000
+\end{lstlisting}
+
+从计算结果H2\_OPT\_STO\_3G.log中可知平衡构型的键长为$R_0 = 0.7122(\overset{\circ}{A})\times 1.8897 = 1.3459 \ a.u.$。
+\lstset{
+    basicstyle = \tiny\ttfamily,           % 基本样式 + 小号字体
+}
+\begin{lstlisting}
+ Optimization completed.
+    -- Stationary point found.
+                           ----------------------------
+                           !   Optimized Parameters   !
+                           ! (Angstroms and Degrees)  !
+ --------------------------                            --------------------------
+ ! Name  Definition              Value          Derivative Info.                !
+ --------------------------------------------------------------------------------
+ ! R1    R(1,2)                  0.7122         -DE/DX =    0.0                 !
+ --------------------------------------------------------------------------------
+\end{lstlisting}
+
+% 1.8897161646321
+
+在该键长下计算得到轨道能量与总能量为:
+\begin{equation}
+    \varepsilon_1 = 0.70062\ a.u. \quad \varepsilon_2 = -0.59022\ a.u.\quad E_{tot} = -1.11750589\ a.u.  
+\end{equation}
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.7\linewidth]{figures/orb.png}
+    \caption{GAUSSIAN 09计算结果}
+    \label{fig:g09_orb}
+\end{figure}
+
+使用Python脚本在该键长下计算得到轨道能量与总能量如下，对比可知，Python脚本计算的轨道能量与总能量与参考的数据一致。
+\begin{lstlisting}
+>>>python scf_total_energy.py
+-1.1175058707028005
+>>>python scf_orbital_energies.py
+ R = 1.3459 a.u. 
+ epsilon =
+ [[-0.59022247  0.        ]
+ [ 0.          0.70065606]] 
+\end{lstlisting}
+
+
+\section{代码}\label{sec:code}
+
+$H_2$的SCF计算代码如下：
+\begin{lstlisting}[language=Python]
+import numpy as np
+from numpy import linalg as la
+from scipy.special import erf
+
+
+def overlap_integral(alpha: float, R_A: list, beta: float, R_B: list) -> float:
+    sum_exponents = alpha + beta
+    product_exponents = alpha * beta
+    quotient_exponents = product_exponents/sum_exponents
+    difference_centers = la.norm(
+        np.array(R_A, dtype=float) - np.array(R_B, dtype=float))
+    OI = (np.pi/sum_exponents)**1.5 * \
+        np.exp(-quotient_exponents*difference_centers**2)
+    OI = (4*alpha*beta/np.pi**2)**0.75 * OI
+    return OI
+
+
+def kinetic_energy_integral(alpha: float, R_A: list, beta: float, R_B: list) -> float:
+    sum_exponents = alpha + beta
+    product_exponents = alpha * beta
+    quotient_exponents = product_exponents/sum_exponents
+    difference_centers = la.norm(
+        np.array(R_A, dtype=float) - np.array(R_B, dtype=float))
+    KEI = quotient_exponents*(3-2*quotient_exponents*difference_centers**2)*(
+        np.pi/sum_exponents)**1.5*np.exp(-quotient_exponents*difference_centers**2)
+    KEI = (4*alpha*beta/np.pi**2)**0.75 * KEI
+    return KEI
+
+
+def nuclear_attraction_integral(alpha: float, R_A: list, beta: float, R_B: list, Z_C: int, R_C: list) -> float:
+    def F0(t): return 0.5*(np.pi/t)**0.5*erf(t**0.5)
+    sum_exponents = alpha + beta
+    product_exponents = alpha * beta
+    quotient_exponents = product_exponents/sum_exponents
+    difference_centers_AB = la.norm(
+        np.array(R_A, dtype=float) - np.array(R_B, dtype=float))
+    R_P = (alpha*np.array(R_A, dtype=float)+beta *
+           np.array(R_B, dtype=float))/(alpha+beta)
+    difference_centers_PC = la.norm(R_P - np.array(R_C, dtype=float))
+    difference_centers_PC = np.maximum(
+        difference_centers_PC, np.finfo(float).eps)
+    NAI = -2*np.pi/sum_exponents*Z_C * \
+        np.exp(-quotient_exponents*difference_centers_AB**2) * \
+        F0(sum_exponents*difference_centers_PC**2)
+    NAI = (4*alpha*beta/np.pi**2)**0.75 * NAI
+    return NAI
+
+
+def two_electron_integral(alpha: float, R_A: list, beta: float, R_B: list, gamma: float, R_C: list, delta: float, R_D: list) -> float:
+    def F0(t): return 0.5*(np.pi/t)**0.5*erf(t**0.5)
+    sum_exponents_AB = alpha + beta
+    product_exponents_AB = alpha * beta
+    sum_exponents_CD = gamma + delta
+    product_exponents_CD = gamma * delta
+    quotient_exponents_AB = product_exponents_AB/sum_exponents_AB
+    quotient_exponents_CD = product_exponents_CD/sum_exponents_CD
+    sum_all_exponents = sum_exponents_AB + sum_exponents_CD
+    difference_centers_AB = la.norm(
+        np.array(R_A, dtype=float) - np.array(R_B, dtype=float))
+    difference_centers_CD = la.norm(
+        np.array(R_C, dtype=float) - np.array(R_D, dtype=float))
+    R_P = (alpha*np.array(R_A, dtype=float)+beta *
+           np.array(R_B, dtype=float))/(alpha+beta)
+    R_Q = (gamma*np.array(R_C, dtype=float)+delta *
+           np.array(R_D, dtype=float))/(gamma+delta)
+    difference_centers_PQ = la.norm(R_P - R_Q)
+    difference_centers_PQ = np.maximum(
+        difference_centers_PQ, np.finfo(float).eps)
+    TEI = 2*np.pi**2.5/(sum_exponents_AB*sum_exponents_CD*sum_all_exponents**0.5)*np.exp(-quotient_exponents_AB*difference_centers_AB ** 2 - quotient_exponents_CD*difference_centers_CD **2)*F0(sum_exponents_AB*sum_exponents_CD/sum_all_exponents*difference_centers_PQ**2)
+    TEI = (16*alpha*beta*gamma*delta/np.pi**4)**0.75 * TEI
+    return TEI
+
+
+# print(overlap_integral(1, [0, 0, 0], 1, [0, 0, 0]))
+
+# =========================================================
+
+class SCF_Matrix():
+    import numpy as np
+
+    def __init__(self, basis_set, nuclear_coordinates):
+        self.basis_set = basis_set
+        self.R = nuclear_coordinates
+
+    def cal_S(self):
+        S = np.ones((2, 2))
+        for ind_row in range(2):
+            for ind_col in range(2):
+                S_element = 0
+                for n in range(3):
+                    for m in range(3):
+                        S_element += self.basis_set[n, 0]*self.basis_set[m, 0]*overlap_integral(
+                            self.basis_set[n, 1], self.R[ind_row], self.basis_set[m, 1], self.R[ind_col])
+                S[ind_row, ind_col] = S_element
+        return S
+
+    def cal_T(self):
+        T = np.ones((2, 2))
+        for ind_row in range(2):
+            for ind_col in range(2):
+                T_element = 0
+                for n in range(3):
+                    for m in range(3):
+                        T_element += self.basis_set[n, 0]*self.basis_set[m, 0]*kinetic_energy_integral(
+                            self.basis_set[n, 1], self.R[ind_row], self.basis_set[m, 1], self.R[ind_col])
+                T[ind_row, ind_col] = T_element
+        return T
+
+    def cal_V(self):
+        V = np.ones((2, 2))
+        for ind_row in range(2):
+            for ind_col in range(2):
+                V_element = 0
+                for n in range(3):
+                    for m in range(3):
+                        V_element += self.basis_set[n, 0]*self.basis_set[m, 0]*nuclear_attraction_integral(
+                            self.basis_set[n, 1], self.R[ind_row], self.basis_set[m, 1], self.R[ind_col], Z_C=1, R_C=self.R[0])
+                        V_element += self.basis_set[n, 0]*self.basis_set[m, 0]*nuclear_attraction_integral(
+                            self.basis_set[n, 1], self.R[ind_row], self.basis_set[m, 1], self.R[ind_col], Z_C=1, R_C=self.R[1])
+                V[ind_row, ind_col] = V_element
+        return V
+
+    def cal_tei_element(self, mu: int, nu: int, lamda: int, sigma: int):
+        tei_element = 0
+        for j in range(3):
+            for k in range(3):
+                for m in range(3):
+                    for n in range(3):
+                        tei_element += H_sto_3g[j, 0]*H_sto_3g[k, 0]*H_sto_3g[m, 0]*H_sto_3g[n, 0]*two_electron_integral(
+                            H_sto_3g[j, 1], R[mu-1], H_sto_3g[k, 1], R[nu-1], H_sto_3g[m, 1], R[lamda-1], H_sto_3g[n, 1], R[sigma-1])
+        return tei_element
+
+    def cal_tei(self):
+        tei = np.zeros((2, 2, 2, 2))
+        d = tei.shape[0]
+        for j in range(d):
+            for k in range(d):
+                for m in range(d):
+                    for n in range(d):
+                        #
+                        tei[j, k, m, n] = self.cal_tei_element(
+                            j+1, k+1, m+1, n+1)
+        return tei
+
+# =========================================================
+
+
+def S2X(S):
+    D, U = la.eig(S)
+    s = np.diag(D)
+    s_12 = s.copy()
+    s_12 = np.diag(s_12[s_12 != 0] ** -0.5)
+    X = U @ s_12
+    return X
+
+
+def C2P(C):
+    N = len(C)
+    P = np.zeros((N, N))
+    for mu in range(N):
+        for nu in range(N):
+            P_element = 0
+            for a in range(int(N/2)):
+                P_element += C[mu, a] * C[nu, a].conj()
+            P[mu, nu] = P_element*2
+    return P
+
+
+def G_element(mu: int, nu: int, P, TEI) -> float:
+    g_element = 0
+    for lamda in range(2):
+        for sigma in range(2):
+            g_element += P[lamda, sigma] * \
+                (TEI[mu-1, nu-1, sigma, lamda] -
+                 0.5 * TEI[mu-1, lamda, sigma, nu-1])
+    return g_element
+
+
+def P2G(P, TEI):
+    n = len(P[0])
+    G = np.zeros((n, n))
+    for mu in range(2):
+        for nu in range(2):
+            G[mu, nu] = G_element(mu+1, nu+1, P, TEI)
+    return G
+
+
+def solve_equ(F_t):
+    epsilon, C_t = la.eig(F_t)
+    epsilon = np.diag(epsilon)
+    return epsilon, C_t
+
+# =========================================================
+
+
+def scf(Basis_Set, Nuclear_Coordinates):
+    print("{:=^50}".format(" SCF with STO-3G "))
+    scf_matrix = SCF_Matrix(Basis_Set, Nuclear_Coordinates)
+    S = scf_matrix.cal_S()
+    H_core = scf_matrix.cal_T() + scf_matrix.cal_V()
+    TEI = scf_matrix.cal_tei()
+    # del scf_matrix
+    print('S = \n', S)
+    print('H^core = \n', H_core)
+    print('TEI = \n', TEI)
+    X = S2X(S)
+    G = np.zeros((2, 2))
+    n = 0
+    Delta_E = np.ones((2, 2))
+    epsilon_old = np.zeros((2, 2))
+    while (np.max(np.abs(Delta_E)) > 1e-6):
+        n += 1
+        print('INTERATION %0.f : \n'%(n))
+        F = H_core + G
+        F_t = X.conj().T @ F @ X
+        epsilon, C_t = solve_equ(F_t)
+        print('E = \n', epsilon, '\n')
+        Delta_E = epsilon - epsilon_old
+        epsilon_old = epsilon
+        C = X @ C_t
+        print('C = \n', C, '\n')
+        P = C2P(C)
+        print('P = \n', P, '\n')
+        print("{:*^50}".format(""))
+        G = P2G(P, TEI)
+    print("{:=^50}".format(" CALCULATION CONVERGED "))
+    return epsilon
+
+# =========================================================
+
+
+H_sto_3g = np.array([
+    [0.444635, 0.168856],
+    [0.535328, 0.623913],
+    [0.154329, 3.42525]
+])
+
+R = np.array([
+    [0, 0, 0],
+    [0, 0, 1.4]
+])
+
+
+print('E = \n',scf(H_sto_3g, R))
+\end{lstlisting}
+
+计算结果：
+\begin{lstlisting}
+================ SCF with STO-3G =================
+S = 
+ [[1.00000134 0.65931916]
+ [0.65931916 1.00000134]]
+H^core =
+ [[-1.12041067 -0.95838123]
+ [-0.95838123 -1.12041067]]
+TEI =
+ [[[[0.77460791 0.44410896]
+   [0.44410896 0.5696775 ]]
+
+  [[0.44410896 0.2970295 ]
+   [0.2970295  0.44410896]]]
+
+
+ [[[0.44410896 0.2970295 ]
+   [0.2970295  0.44410896]]
+
+  [[0.5696775  0.44410896]
+   [0.44410896 0.77460791]]]]
+INTERATION 1 :
+
+E =
+ [[-1.2527971   0.        ]
+ [ 0.         -0.47560294]]
+
+C =
+ [[ 0.54893366 -1.21146338]
+ [ 0.54893366  1.21146338]]
+
+P =
+ [[0.60265633 0.60265633]
+ [0.60265633 0.60265633]]
+
+**************************************************
+INTERATION 2 :
+
+E =
+ [[-0.57820294  0.        ]
+ [ 0.          0.67026677]]
+
+C =
+ [[ 0.54893366 -1.21146338]
+ [ 0.54893366  1.21146338]]
+
+P =
+ [[0.60265633 0.60265633]
+ [0.60265633 0.60265633]]
+
+**************************************************
+INTERATION 3 :
+
+E =
+ [[-0.57820294  0.        ]
+ [ 0.          0.67026677]]
+
+C =
+ [[ 0.54893366 -1.21146338]
+ [ 0.54893366  1.21146338]]
+
+P =
+ [[0.60265633 0.60265633]
+ [0.60265633 0.60265633]]
+
+**************************************************
+============= CALCULATION CONVERGED ==============
+E =
+ [[-0.57820294  0.        ]
+ [ 0.          0.67026677]]
+\end{lstlisting}
+
+% 势能曲线2
+% \begin{figure}
+%     \centering
+%     \includegraphics[width=0.45\linewidth]{figures/E_tot_dense_scan.pdf}
+%     \caption{势能曲线}
+%     \label{fig:E_tot_dense_scan}
+% \end{figure}
+
+% % -----------------------references-----------------------
+% % plain是LaTeX自带的一个引用风格文件，也可以是其他的期刊自带的文件。
+
+\bibliographystyle{plain}
+ % ref就是ref.bib文件。
+\bibliography{ref}
+
+
+\end{document}
